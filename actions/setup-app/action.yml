@@ -12,8 +12,18 @@ inputs:
     description: "setup-node cache option ('pnpm' or '' to disable)"
     required: false
     default: 'pnpm'
+  cache-node-modules:
+    description: >-
+      'true' restores node_modules from a cache keyed on the lockfile, and saves
+      it after a miss. On a hit the pnpm store is not restored, and the caller's
+      `pnpm install --frozen-lockfile` only checks that it is up to date.
+    required: false
+    default: 'false'
 
 outputs:
+  node-modules-cache-hit:
+    description: "'true' when node_modules was restored from the cache."
+    value: ${{ steps.node-modules.outputs.cache-hit }}
   github-packages:
     description: >-
       'true' when the app's .npmrc routes a scope to npm.pkg.github.com. The
@@ -27,11 +37,23 @@ runs:
       uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
       # No `version:` on purpose — resolved from package.json "packageManager".
 
+    # No restore-keys on purpose: a tree built from another lockfile is never
+    # restored. pnpm-workspace.yaml and .npmrc are in the key because they
+    # decide the layout and which install scripts ran.
+    - name: '♻️ Restore node_modules (opt-in)'
+      id: node-modules
+      if: inputs.cache-node-modules == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-${{ runner.arch }}-node${{ inputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc') }}
+
     - name: '🟢 Setup Node.js'
       uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
       with:
         node-version: ${{ inputs.node-version }}
-        cache: ${{ inputs.cache }}
+        # The store is dead weight once node_modules is restored.
+        cache: ${{ steps.node-modules.outputs.cache-hit == 'true' && '' || inputs.cache }}
 
     # The app opts in by routing a scope in its own .npmrc; nothing changes for
     # apps that do not. Only the placeholder is written, so the token lives in

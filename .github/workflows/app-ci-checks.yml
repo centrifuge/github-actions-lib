@@ -105,18 +105,30 @@ jobs:
           NODE_AUTH_TOKEN: ${{ steps.setup.outputs.github-packages == 'true' && github.token || '' }}
         run: pnpm install --frozen-lockfile
 
-      - name: Check code formatting
+      # Format and lint run side by side: the lint output streams as it comes,
+      # the format output follows in its own group. Either failure fails the step.
+      - name: Check code formatting and lint
         shell: sh
         env:
           FORMAT_CHECK_COMMAND: ${{ inputs.format-check-command }}
-        run: eval "$FORMAT_CHECK_COMMAND"
-
-      - name: Lint
-        if: always()
-        shell: sh
-        env:
           LINT_COMMAND: ${{ inputs.lint-command }}
-        run: eval "$LINT_COMMAND"
+        run: |
+          format_log="$RUNNER_TEMP/format-check.log"
+          (eval "$FORMAT_CHECK_COMMAND") >"$format_log" 2>&1 &
+          format_pid=$!
+
+          lint_rc=0
+          (eval "$LINT_COMMAND") || lint_rc=$?
+
+          format_rc=0
+          wait "$format_pid" || format_rc=$?
+          echo "::group::Format check output"
+          cat "$format_log"
+          echo "::endgroup::"
+
+          [ "$format_rc" -eq 0 ] || echo "::error::Format check failed (exit $format_rc): see the format check output above"
+          [ "$lint_rc" -eq 0 ] || echo "::error::Lint failed (exit $lint_rc): see the lint output above"
+          [ "$format_rc" -eq 0 ] && [ "$lint_rc" -eq 0 ]
 
       - name: Run codespell
         if: always()

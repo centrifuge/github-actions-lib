@@ -112,9 +112,10 @@ Every input/secret/output is documented inline in each workflow's
 `on.workflow_call` block — that block *is* the contract. Highlights:
 
 - **`app-ci-checks.yml`** — required: `node-version` only. Jobs:
-  `format-n-lint` (defaults: `pnpm run format:check`, `pnpm run lint`,
-  codespell over `src` with shared skip globs; `codespell-blocking: false`
-  makes codespell advisory), `pnpm-audit` (own status check; default command
+  `format-n-lint` (defaults: `pnpm run format:check`, `pnpm run lint`, run
+  side by side in one step that fails when either fails; codespell over `src`
+  with shared skip globs; `codespell-blocking: false` makes codespell
+  advisory), `pnpm-audit` (own status check; default command
   routes through pnpm@11 while the apps are on pnpm <11), `secrets-scan`
   (TruffleHog), `pinned-actions-check` (pinact). Every command and glob is an
   input, so apps override only where they diverge. No secrets.
@@ -235,6 +236,12 @@ targets, not for behavioral flags.
   requests `packages: read`, so callers must grant it even if they never opt
   in. For a private package, also grant the app repo read access once in the
   package settings under "Manage Actions access", or the install gets a 403.
+- **The `node_modules` cache is opt-in.** `setup-app` with
+  `cache-node-modules: 'true'` restores `node_modules` by lockfile, OS and Node
+  version, and skips the pnpm store on a hit. Keep the
+  `pnpm install --frozen-lockfile` step after it: on a hit it only checks the
+  tree, on a miss it builds what gets saved. Only the root `node_modules` is
+  cached, so it does not fit a workspace with nested packages.
 - **Concurrency groups live in the caller** (they need caller context like
   the PR number). Called workflows define none.
 - **Artifacts are scoped to the workflow run.** `build-app` uploads
