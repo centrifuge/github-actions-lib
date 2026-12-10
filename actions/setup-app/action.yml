@@ -53,7 +53,7 @@ runs:
       with:
         node-version: ${{ inputs.node-version }}
         # The store is dead weight once node_modules is restored.
-        cache: ${{ steps.node-modules.outputs.cache-hit == 'true' && '' || inputs.cache }}
+        cache: ${{ steps.node-modules.outputs.cache-hit != 'true' && inputs.cache || '' }}
 
     # The app opts in by routing a scope in its own .npmrc; nothing changes for
     # apps that do not. Only the placeholder is written, so the token lives in
