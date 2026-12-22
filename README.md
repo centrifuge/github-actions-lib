@@ -15,12 +15,13 @@ consumer.
   app-build-deploy-release.yml  prereleased → staging (+ optional demo); released → promotion notice
   app-promote-production.yml    allowlist-gated production promotion (workflow_dispatch caller)
   app-rollback.yml              allowlist-gated rollback (prod: version traffic shift; staging/demo: bundle redeploy)
-  lib-ci.yml                    this repo's own CI (actionlint, pinact, yamllint)
+  lib-ci.yml                    this repo's own CI (actionlint, pinact, yamllint, the ai-review renderer's tests)
 actions/
   setup-app/                    Node + pnpm bootstrap (pnpm version from package.json "packageManager")
   build-app/                    build + artifact upload (+ release bundle upload on prerelease)
   deploy-app/                   wrangler deploy per environment (preview/nightly/demo/staging/prod)
   linked-issue/                 fails a PR with no linked issue (IT compliance control; any repo)
+  ai-review/                    the AI review's output contract (prepare) and its comment (render); any repo
 lighthouserc.json               shared LHCI config used by app-build-deploy-dev's performance job
 ```
 
@@ -363,3 +364,59 @@ replaces the default, so list `dependabot[bot]` again when it should stay exempt
         with:
           exempt-authors: 'dependabot[bot],api-gitops[bot]'
 ```
+
+## AI review comment
+
+`actions/ai-review` holds the part of the AI pull request review that is the
+same in every repo: the JSON shape a review dimension answers in, and the script
+that turns those answers into one comment. The review steps, their prompts and
+the choice of dimensions stay in the calling repo.
+
+- `ai-review/prepare` writes the output contract to `out/pr-review-output.md`.
+  Each prompt ends with: read that file and write your review to
+  `out/pr-review-<id>.json` in the shape it gives.
+- `ai-review/render` reads the files and posts the comment: a verdict, counts
+  per severity, one folded section per finding, worst first (effect, trigger,
+  where, evidence, fix), "What could not be reviewed", and a footer with the
+  commit, the run and the models. Two dimensions that flag overlapping lines of
+  one file share a section. A rerun edits the comment, and a BLOCK verdict
+  fails the job.
+
+```yaml
+permissions:
+  contents: read
+  pull-requests: write # the comment
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    env:
+      REVIEW_MODEL_TRANSACTIONS: sonnet
+      REVIEW_MODEL_HYGIENE: haiku
+    steps:
+      - uses: actions/checkout@<sha>
+      - uses: centrifuge/github-actions-lib/actions/ai-review/prepare@<full-commit-sha> # lib-pin
+      # One review step per dimension, each writing out/pr-review-<id>.json.
+      - uses: centrifuge/github-actions-lib/actions/ai-review/render@<full-commit-sha> # lib-pin
+        with:
+          marker: '<!-- my-repo-ai-review -->'
+          dimensions: |
+            transactions | Transactions | ${{ env.REVIEW_MODEL_TRANSACTIONS }}
+            hygiene | Hygiene | ${{ env.REVIEW_MODEL_HYGIENE }}
+```
+
+| Input (`render`) | Default | Meaning |
+|---|---|---|
+| `dimensions` | required | One `id \| Label \| model` per line. `id` names the file, `Label` is shown, `model` is optional and shown in the footer. |
+| `marker` | required | Hidden first line of the comment, `<!-- <repo>-ai-review -->`. A rerun finds its comment by it, so changing it leaves the old comment behind. |
+| `out-dir` | `out` | Folder the dimensions write to; the same value goes to `prepare`. |
+| `post` | `true` | `false` only renders `<out-dir>/pr-review.md`. |
+| `fail-on-block` | `true` | Fail the job on a BLOCK verdict. |
+
+Output: `verdict` (`PASS`, `CONCERN` or `BLOCK`), the worst of the stated
+verdicts and the findings' severities.
+
+Pin `prepare` and `render` to the same commit: the contract and the script that
+reads it change together. A dimension that wrote no file, or a file that is not
+the contract's JSON, is listed under "What could not be reviewed" and the other
+dimensions still count. Every string a dimension writes is escaped as untrusted
+text: HTML, link brackets, table pipes and `@` mentions render as text.

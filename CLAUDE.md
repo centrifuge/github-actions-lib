@@ -122,7 +122,7 @@ publishes production app code**. Treat every change as a supply-chain change.
 
 ```
 .github/workflows/
-  lib-ci.yml                    # this repo's own CI: actionlint + pinact + yamllint
+  lib-ci.yml                    # this repo's own CI: actionlint + pinact + yamllint + ai-review tests
   app-ci-checks.yml             # workflow_call: format/lint/audit/secrets-scan/pinact
   app-build-deploy-dev.yml      # workflow_call: PR preview + nightly (+ Lighthouse)
   app-build-deploy-release.yml  # workflow_call: prerelease→staging (+opt. demo), release→notify
@@ -132,6 +132,8 @@ actions/
   setup-app/                    # pnpm (from packageManager) + node + cache
   build-app/                    # build + artifact upload + release bundle
   deploy-app/                   # wrangler env mapping + deploy
+  linked-issue/                 # fails a PR with no linked issue
+  ai-review/                    # AI review: output contract (prepare/), comment renderer (render/)
 lighthouserc.json               # shared LHCI config (consumed by app-build-deploy-dev)
 ```
 
@@ -158,6 +160,16 @@ lighthouserc.json               # shared LHCI config (consumed by app-build-depl
    with `git grep '# lib-pin' -- .github` in each app. A contract change (a new
    required input or secret, a dropped permission) lands in the same app PR as
    the bump.
+
+## AI review — the renderer reads model output
+
+`actions/ai-review/render-review.mjs` turns JSON written by a model that read
+the pull request into a comment posted with the caller's `pull-requests: write`
+token. Every field of that JSON is untrusted: it goes through `inline`,
+`summaryText` or `codeBlock`, never into the comment as written, and never into
+shell. A new field gets a fixture with HTML, a pipe and an `@name` in it
+(`render-review.test.mjs`, run by `lib-ci`). `review-output.md` and the script
+are one contract: change them in the same PR.
 
 ## Conventions
 

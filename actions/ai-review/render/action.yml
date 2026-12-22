@@ -1,0 +1,99 @@
+name: 'AI review: render and post the comment'
+description: >-
+  Renders the JSON each review dimension wrote (`<out-dir>/pr-review-<id>.json`,
+  in the shape `ai-review/prepare` gives) into one pull request comment: a
+  verdict, one folded section per finding worst first, and what could not be
+  reviewed. A rerun edits the earlier comment. Fails the job on a BLOCK verdict.
+
+# Every string in the JSON was written by a model that read the pull request:
+# the script escapes it as untrusted text, and no input or review text is
+# interpolated into shell here.
+#
+# The calling job needs `pull-requests: write` to post. Call it from a
+# `pull_request` workflow, after the review steps. Needs `node` and `jq` on the
+# runner (GitHub-hosted runners have both).
+
+inputs:
+  dimensions:
+    description: >-
+      One review dimension per line, as `id | Label | model`. `id` names the
+      file (`pr-review-<id>.json`), `Label` is shown in the comment, `model` is
+      optional and shown in the footer.
+    required: true
+  marker:
+    description: >-
+      Hidden first line of the comment, by which a rerun finds the comment to
+      edit: `<!-- <repo>-ai-review -->`.
+    required: true
+  out-dir:
+    description: 'Folder, relative to the workspace, the dimensions wrote their reviews to'
+    required: false
+    default: 'out'
+  head-sha:
+    description: 'Commit the review read; file links in the comment point at it'
+    required: false
+    default: ${{ github.event.pull_request.head.sha }}
+  post:
+    description: 'Post the comment. `false` only renders `<out-dir>/pr-review.md`.'
+    required: false
+    default: 'true'
+  fail-on-block:
+    description: 'Fail the job when the verdict is BLOCK'
+    required: false
+    default: 'true'
+  github-token:
+    description: 'Token used to post the comment (needs pull-requests: write)'
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  verdict:
+    description: 'PASS, CONCERN or BLOCK'
+    value: ${{ steps.render.outputs.verdict }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: '🧾 Render the review comment'
+      id: render
+      shell: bash
+      env:
+        OUT_DIR: ${{ inputs.out-dir }}
+        REVIEW_DIMENSIONS: ${{ inputs.dimensions }}
+        REVIEW_MARKER: ${{ inputs.marker }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+      run: node "$GITHUB_ACTION_PATH/../render-review.mjs"
+
+    - name: '💬 Post the review comment'
+      if: inputs.post == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        OUT_DIR: ${{ inputs.out-dir }}
+        MARKER: ${{ inputs.marker }}
+        PR: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+      run: |
+        set -euo pipefail
+        file="$OUT_DIR/pr-review.md"
+        if [ "$(head -n 1 "$file")" != "$MARKER" ]; then
+          echo "::error::$file is missing the marker on its first line"
+          exit 1
+        fi
+        # Edit the earlier review comment instead of adding one per push.
+        existing=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
+          | jq -rs --arg marker "$MARKER" \
+            '[.[][] | select(.user.login == "github-actions[bot]" and (.body | startswith($marker)))] | last | .id // empty')
+        if [ -n "$existing" ]; then
+          gh api -X PATCH "repos/$REPO/issues/comments/$existing" -F body=@"$file" > /dev/null
+        else
+          gh api "repos/$REPO/issues/$PR/comments" -F body=@"$file" > /dev/null
+        fi
+
+    # The comment is edited in place, which notifies no one; a red check is what flags a BLOCK.
+    - name: '⛔ Fail on a BLOCK verdict'
+      if: inputs.fail-on-block == 'true' && steps.render.outputs.verdict == 'BLOCK'
+      shell: bash
+      run: |
+        echo "::error::AI review verdict is BLOCK; see the review comment on this pull request."
+        exit 1

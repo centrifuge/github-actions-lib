@@ -1,0 +1,27 @@
+name: 'AI review: write the output contract'
+description: >-
+  Writes the JSON shape every review dimension answers in to
+  `<out-dir>/pr-review-output.md`, for the review prompts to read. Run it after
+  the checkout and before the review steps; `ai-review/render` reads the answers.
+
+# The contract and the renderer are one version: pin `prepare` and `render` to
+# the same commit. Written after the checkout, so the copy the model reads is
+# this library's and not a file of the pull request's head.
+
+inputs:
+  out-dir:
+    description: 'Folder, relative to the workspace, the dimensions write their reviews to'
+    required: false
+    default: 'out'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: '📝 Write the review output contract'
+      shell: bash
+      env:
+        OUT_DIR: ${{ inputs.out-dir }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$OUT_DIR"
+        cp "$GITHUB_ACTION_PATH/../review-output.md" "$OUT_DIR/pr-review-output.md"

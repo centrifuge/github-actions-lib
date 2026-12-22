@@ -1,0 +1,21 @@
+{
+  "verdict": "CONCERN",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "FooController.create sets a session cookie without a security test",
+      "effect": "A change to the cookie flags ships unnoticed.",
+      "trigger": "Any later edit of the cookie options.",
+      "where": {
+        "file": "apps/private-api/src/interfaces/http/controllers/foo.controller.ts",
+        "start_line": 44,
+        "end_line": 46,
+        "symbol": "FooController.create"
+      },
+      "evidence": "",
+      "fix": "Add `foo.security.test.ts` that asserts the `Secure` and `SameSite` flags.",
+      "fix_code": ""
+    }
+  ],
+  "not_reviewed": []
+}

@@ -1,0 +1,17 @@
+{
+  "verdict": "PASS",
+  "findings": [
+    {
+      "severity": "SUGGESTION",
+      "title": "The PR body has no Risk section",
+      "effect": "A reviewer cannot tell the blast radius.",
+      "trigger": "Reading the PR.",
+      "where": { "file": "" },
+      "evidence": "",
+      "fix": "Fill in Risk from `.github/pull_request_template.md`.",
+      "fix_code": ""
+    },
+    { "severity": "CRITICAL", "title": "Not a severity this repository uses" }
+  ],
+  "not_reviewed": []
+}

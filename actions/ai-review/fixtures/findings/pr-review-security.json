@@ -1,0 +1,37 @@
+{
+  "verdict": "BLOCK",
+  "findings": [
+    {
+      "severity": "SUGGESTION",
+      "title": "FooController.create reads the token from a <b>query</b> parameter",
+      "effect": "The token lands in access logs | proxy logs; ask @alice to confirm.",
+      "trigger": "A request with `?token=`.",
+      "where": {
+        "file": "apps/private-api/src/interfaces/http/controllers/foo.controller.ts",
+        "start_line": 12,
+        "symbol": "FooController.create"
+      },
+      "evidence": "const token = req.query.token",
+      "fix": "Read it from the body.",
+      "fix_code": ""
+    },
+    {
+      "severity": "BLOCK",
+      "title": "FooController.create sets the session cookie without `Secure`, see @bob",
+      "effect": "The session cookie travels over plain HTTP, where anyone on the network can read it.",
+      "trigger": "A login over an HTTP link.",
+      "where": {
+        "file": "apps/private-api/src/interfaces/http/controllers/foo.controller.ts",
+        "start_line": 45,
+        "end_line": 45,
+        "symbol": "FooController.create"
+      },
+      "evidence": "res.cookie('foo_session', token, { httpOnly: true }) // </details> ``` @carol",
+      "fix": "Set `secure: true` and `sameSite: 'strict'` <img src=x>.",
+      "fix_code": "res.cookie('foo_session', token, { httpOnly: true, secure: true, sameSite: 'strict' })"
+    }
+  ],
+  "not_reviewed": [
+    "`SessionPort` lives in a package outside the review's scope."
+  ]
+}
