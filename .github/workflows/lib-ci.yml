@@ -96,3 +96,13 @@ jobs:
         run: |
           pip install --user yamllint==1.35.1
           ~/.local/bin/yamllint -d "{extends: relaxed, rules: {line-length: disable}}" .github actions
+
+  ai-review-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test the review comment renderer
+        run: node --test actions/ai-review/render-review.test.mjs
